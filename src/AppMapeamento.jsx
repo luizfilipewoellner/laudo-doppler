@@ -157,6 +157,13 @@ function defaultMemberState() {
     tromboAntigaSegmentosParva: [],
     tromboAntigaFaces: [],
     tromboAntigaLocais: [],
+
+    tromboEspumaAtiva: false,
+    tromboEspumaVeias: [],
+    tromboEspumaSegmentos: [],
+    tromboEspumaSegmentosParva: [],
+    tromboEspumaFaces: [],
+    tromboEspumaLocais: [],
   };
 }
 
@@ -386,10 +393,7 @@ function buildMagnaDoppler(m) {
     ? "safena magna residual"
     : "safena magna";
   const temRefluxo = !m.magnaSemRefluxo && m.magnaRefluxos.length > 0;
-  const tromboInfo = getTromboTexts(m, "tromboRecente", "recente");
-  const tromboAntigoInfo = getTromboTexts(m, "tromboAntiga", "antiga");
-  const tromboMagna = tromboInfo.magna || tromboAntigoInfo.magna;
-  const tromboSufixo = tromboMagna ? ` ${tromboMagna.doppler}` : "";
+  const tromboSufixo = tromboSufixoVeia(m, "magna");
 
   if (!temRefluxo) {
     return [`Veia ${nomeVeia} sem refluxo significativo.${tromboSufixo}`];
@@ -422,10 +426,7 @@ function buildParvaDoppler(m) {
     ? "safena parva residual"
     : "safena parva";
   const temRefluxo = !m.parvaSemRefluxo && m.parvaRefluxos.length > 0;
-  const tromboInfo = getTromboTexts(m, "tromboRecente", "recente");
-  const tromboAntigoInfo = getTromboTexts(m, "tromboAntiga", "antiga");
-  const tromboParva = tromboInfo.parva || tromboAntigoInfo.parva;
-  const tromboSufixo = tromboParva ? ` ${tromboParva.doppler}` : "";
+  const tromboSufixo = tromboSufixoVeia(m, "parva");
   const crocaLinha = crocaCm && temRefluxo
     ? ` Croça da veia safena parva a aproximadamente ${crocaCm} cm acima da prega poplítea.`
     : "";
@@ -636,8 +637,13 @@ function getTromboTexts(m, prefix, labelTipo) {
 
   const veias = m[`${prefix}Veias`] || [];
   const isAntiga = labelTipo === "antiga";
-  const compress = isAntiga ? "semicompressível, com fluxo parcial" : "incompressível, sem fluxo";
-  const trombosTxt = isAntiga ? "trombos antigos" : "trombos recentes";
+  const isEspuma = labelTipo === "espuma";
+  const compress = isEspuma
+    ? "incompressível, sem fluxo"
+    : isAntiga ? "semicompressível, com fluxo parcial" : "incompressível, sem fluxo";
+  const dilat = isEspuma ? "" : " dilatada,";
+  const dilatPl = isEspuma ? "" : " dilatadas,";
+  const trombosTxt = isEspuma ? "trombos" : isAntiga ? "trombos antigos" : "trombos recentes";
 
   const result = { magna: null, parva: null, colaterais: null };
 
@@ -652,7 +658,7 @@ function getTromboTexts(m, prefix, labelTipo) {
     const segs = sortSegs(m[`${prefix}Segmentos`] || []).map((s) => SEG_LABEL[s] || s);
     const segTxt = segs.length > 0 ? `no${segs.length > 1 ? "s segmentos" : " segmento"} ${listaFluida(segs)}` : "";
     result.magna = {
-      doppler: `Veia safena magna${segTxt ? ", " + segTxt : ""}, dilatada, ${compress} e imagens de ${trombosTxt} no lúmen.`,
+      doppler: `Veia safena magna${segTxt ? ", " + segTxt : ""},${dilat} ${compress} e imagens de ${trombosTxt} no lúmen.`,
       conclusao: "na veia safena magna",
     };
   }
@@ -660,7 +666,7 @@ function getTromboTexts(m, prefix, labelTipo) {
     const segs = sortSegs(m[`${prefix}SegmentosParva`] || []).map((s) => SEG_LABEL[s] || s);
     const segTxt = segs.length > 0 ? `no${segs.length > 1 ? "s segmentos" : " segmento"} ${listaFluida(segs)}` : "";
     result.parva = {
-      doppler: `Veia safena parva${segTxt ? ", " + segTxt : ""}, dilatada, ${compress} e imagens de ${trombosTxt} no lúmen.`,
+      doppler: `Veia safena parva${segTxt ? ", " + segTxt : ""},${dilat} ${compress} e imagens de ${trombosTxt} no lúmen.`,
       conclusao: "na veia safena parva",
     };
   }
@@ -671,7 +677,7 @@ function getTromboTexts(m, prefix, labelTipo) {
     const localTxt = locais.length > 0 ? `da ${listaFluida(locais)}` : "";
     const colDesc = [faceTxt, localTxt].filter(Boolean).join(", ");
     result.colaterais = {
-      doppler: `Veias colaterais ${colDesc}, dilatadas, ${compress} e imagens de ${trombosTxt} no lúmen.`,
+      doppler: `Veias colaterais${colDesc ? " " + colDesc : ""},${dilatPl} ${compress} e imagens de ${trombosTxt} no lúmen.`,
       conclusao: `em veias colaterais${localTxt ? " " + localTxt : ""}`,
     };
   }
@@ -696,6 +702,9 @@ function buildConclusaoTrombo(m, prefix, labelTipo) {
   if (t.parva) partes.push(t.parva.conclusao);
   if (t.colaterais) partes.push(t.colaterais.conclusao);
   if (partes.length === 0) return [];
+  if (labelTipo === "espuma") {
+    return [`Tromboflebite superficial ${listaFluida(partes)} (compatível com tratamento de espuma prévio).`];
+  }
   const tipoTxt = labelTipo === "recente" ? "recente" : "antiga";
   return [`Tromboflebite superficial ${tipoTxt} ${listaFluida(partes)}.`];
 }
@@ -711,6 +720,21 @@ function buildDopplerTromboAntiga(m, excludeMagnaParva) {
 }
 function buildConclusaoTromboAntiga(m) {
   return buildConclusaoTrombo(m, "tromboAntiga", "antiga");
+}
+function buildDopplerTromboEspuma(m, excludeMagnaParva) {
+  return buildDopplerTrombo(m, "tromboEspuma", "espuma", excludeMagnaParva);
+}
+function buildConclusaoTromboEspuma(m) {
+  return buildConclusaoTrombo(m, "tromboEspuma", "espuma");
+}
+// Junta os textos de Doppler (magna/parva) de todos os tipos de tromboflebite ativos
+function tromboSufixoVeia(m, veia) {
+  const textos = [
+    getTromboTexts(m, "tromboRecente", "recente")[veia],
+    getTromboTexts(m, "tromboAntiga", "antiga")[veia],
+    getTromboTexts(m, "tromboEspuma", "espuma")[veia],
+  ].filter(Boolean).map((t) => t.doppler);
+  return textos.length ? " " + textos.join(" ") : "";
 }
 
 function buildMemberReport(member, side) {
@@ -738,6 +762,7 @@ function buildMemberReport(member, side) {
     ...buildDopplerCircunflexa(member),
     ...buildDopplerTromboRecente(member, true),
     ...buildDopplerTromboAntiga(member, true),
+    ...buildDopplerTromboEspuma(member, true),
   ];
 
   // Item 3: ordem da conclusão
@@ -757,6 +782,7 @@ function buildMemberReport(member, side) {
     // 6º: tromboflebites
     ...buildConclusaoTromboRecente(member),
     ...buildConclusaoTromboAntiga(member),
+    ...buildConclusaoTromboEspuma(member),
   ];
   return { anatomico, doppler, conclusao, member, side };
 }
@@ -1762,7 +1788,7 @@ function MemberForm({ side, data, update }) {
       </Section>
 
       {/* ACHADOS ESPECIAIS */}
-      <Section title="Achados especiais" subtitle="tributárias da croça · circunflexa · tromboflebite" defaultOpen={false}>
+      <Section title="Achados especiais" subtitle="tributárias da croça · circunflexa · tromboflebite · espuma prévia" defaultOpen={false}>
         {/* TRIBUTÁRIAS DA CROÇA */}
         <div style={{ padding: "10px 0", borderBottom: `1px solid ${COLORS.border}` }}>
           <Label>Veias tributárias da croça com refluxo:</Label>
@@ -1895,7 +1921,7 @@ function MemberForm({ side, data, update }) {
         </div>
 
         {/* TROMBOFLEBITE ANTIGA */}
-        <div style={{ paddingTop: 10 }}>
+        <div style={{ padding: "10px 0", borderBottom: `1px solid ${COLORS.border}` }}>
           <Toggle
             checked={data.tromboAntigaAtiva}
             onChange={(v) => set({ tromboAntigaAtiva: v })}
@@ -1915,6 +1941,33 @@ function MemberForm({ side, data, update }) {
                 if ("segmentosParva" in patch) mapped.tromboAntigaSegmentosParva = patch.segmentosParva;
                 if ("faces" in patch) mapped.tromboAntigaFaces = patch.faces;
                 if ("locais" in patch) mapped.tromboAntigaLocais = patch.locais;
+                set(mapped);
+              }}
+            />
+          )}
+        </div>
+        {/* TROMBOFLEBITE ESPUMA */}
+        <div style={{ paddingTop: 10 }}>
+          <Toggle
+            checked={data.tromboEspumaAtiva}
+            onChange={(v) => set({ tromboEspumaAtiva: v })}
+            label="Tratamento de espuma prévio"
+            description="Tromboflebite pós-escleroterapia: segmentos incompressíveis, com fluxo e trombos no lúmen"
+          />
+          {data.tromboEspumaAtiva && (
+            <TromboCard
+              veias={data.tromboEspumaVeias}
+              segmentos={data.tromboEspumaSegmentos}
+              segmentosParva={data.tromboEspumaSegmentosParva}
+              faces={data.tromboEspumaFaces}
+              locais={data.tromboEspumaLocais}
+              onChange={(patch) => {
+                const mapped = {};
+                if ("veias" in patch) mapped.tromboEspumaVeias = patch.veias;
+                if ("segmentos" in patch) mapped.tromboEspumaSegmentos = patch.segmentos;
+                if ("segmentosParva" in patch) mapped.tromboEspumaSegmentosParva = patch.segmentosParva;
+                if ("faces" in patch) mapped.tromboEspumaFaces = patch.faces;
+                if ("locais" in patch) mapped.tromboEspumaLocais = patch.locais;
                 set(mapped);
               }}
             />
