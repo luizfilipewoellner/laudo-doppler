@@ -1952,7 +1952,7 @@ function MemberForm({ side, data, update }) {
             checked={data.tromboEspumaAtiva}
             onChange={(v) => set({ tromboEspumaAtiva: v })}
             label="Tratamento de espuma prévio"
-            description="Tromboflebite pós-escleroterapia: segmentos incompressíveis, com fluxo e trombos no lúmen"
+            description="Tromboflebite pós-escleroterapia: segmentos incompressíveis, sem fluxo e com trombos no lúmen"
           />
           {data.tromboEspumaAtiva && (
             <TromboCard
