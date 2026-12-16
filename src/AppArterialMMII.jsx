@@ -165,7 +165,8 @@ const DISTAL_ANEURISMA_LABELMAP = {
 const PAR_SEM_FLUXO_OPTIONS = [
   { value: "troncoTibiofibular", label: "Tronco tibiofibular" },
   { value: "ataPediosa", label: "Tibial anterior / pediosa" },
-  { value: "atpFibular", label: "Tibial posterior / fibular" },
+  { value: "tibialPosterior", label: "Tibial posterior" },
+  { value: "fibular", label: "Fibular" },
 ];
 
 const ANEURISMA_MORFOLOGIA_OPTIONS = [
@@ -304,7 +305,7 @@ function defaultAchadoDistal() {
     morfologiaProx: "normal",
     trechoOcluido: "distal",
     trechoReentrada: "distal",
-    parSemFluxo: ["ataPediosa"], // multi: troncoTibiofibular | ataPediosa | atpFibular
+    parSemFluxo: ["ataPediosa"], // multi: troncoTibiofibular | ataPediosa | tibialPosterior | fibular
     calcSeveridade: "impossibilitando",
     calcMorfologia: "preservada",
     // aneurisma
@@ -433,19 +434,23 @@ function buildOclusaoSegmentarDistalLinha(labelMap, e) {
 }
 
 // Aceita o formato antigo (string) e o novo (array); devolve na ordem anatômica
-const SEM_FLUXO_PAR_ORDEM = ["troncoTibiofibular", "ataPediosa", "atpFibular"];
+const SEM_FLUXO_PAR_ORDEM = ["troncoTibiofibular", "ataPediosa", "tibialPosterior", "fibular"];
 const SEM_FLUXO_PAR_LINHA = {
   troncoTibiofibular: "Tronco tibiofibular sem fluxo detectável.",
   ataPediosa: "Artéria tibial anterior / pediosa sem fluxo detectável.",
-  atpFibular: "Artéria tibial posterior / fibular sem fluxo detectável.",
+  tibialPosterior: "Artéria tibial posterior sem fluxo detectável.",
+  fibular: "Artéria fibular sem fluxo detectável.",
 };
 const SEM_FLUXO_PAR_CONCL = {
   troncoTibiofibular: "no tronco tibiofibular",
   ataPediosa: "na artéria tibial anterior / pediosa",
-  atpFibular: "na artéria tibial posterior / fibular",
+  tibialPosterior: "na artéria tibial posterior",
+  fibular: "na artéria fibular",
 };
 function semFluxoParSel(e) {
-  const raw = Array.isArray(e.parSemFluxo) ? e.parSemFluxo : e.parSemFluxo ? [e.parSemFluxo] : [];
+  let raw = Array.isArray(e.parSemFluxo) ? e.parSemFluxo : e.parSemFluxo ? [e.parSemFluxo] : [];
+  // compatibilidade: antigo "tibial posterior / fibular" = os dois
+  raw = raw.flatMap((v) => (v === "atpFibular" ? ["tibialPosterior", "fibular"] : [v]));
   return SEM_FLUXO_PAR_ORDEM.filter((v) => raw.includes(v));
 }
 function buildSemFluxoParLinha(e) {
@@ -685,7 +690,8 @@ function distalVesselHasAchado(distAchados, vesselValues) {
       const sel = semFluxoParSel(e);
       if (vesselValues.includes("troncoTibiofibular") && sel.includes("troncoTibiofibular")) return true;
       if (vesselValues.includes("tibialAnterior") && sel.includes("ataPediosa")) return true;
-      if ((vesselValues.includes("tibialPosterior") || vesselValues.includes("fibular")) && sel.includes("atpFibular")) return true;
+      if (vesselValues.includes("tibialPosterior") && sel.includes("tibialPosterior")) return true;
+      if (vesselValues.includes("fibular") && sel.includes("fibular")) return true;
       return false;
     }
     return vesselValues.includes(e.vaso);
@@ -696,7 +702,8 @@ function buildTerritorioDistal(m, cascade) {
   const distAchados = m.distAchados || [];
   const troncoAfetado = distalVesselHasAchado(distAchados, ["troncoTibiofibular"]);
   const ataAfetado = distalVesselHasAchado(distAchados, ["tibialAnterior"]);
-  const atpFibularAfetado = distalVesselHasAchado(distAchados, ["tibialPosterior", "fibular"]);
+  const atpAfetado = distalVesselHasAchado(distAchados, ["tibialPosterior"]);
+  const fibularAfetado = distalVesselHasAchado(distAchados, ["fibular"]);
 
   const morfEfetiva = cascade.distalMonofasica ? "monofasica" : m.distMorfologia;
 
@@ -709,10 +716,13 @@ function buildTerritorioDistal(m, cascade) {
       `Artérias tibial anterior e pediosa com fluxo e curvas de velocidade de morfologia ${MORFOLOGIA_LABEL[morfEfetiva]}.`
     );
   }
-  if (!atpFibularAfetado) {
-    lines.push(
-      `Artérias tibial posterior e fibular com fluxo em toda a extensão e curvas de velocidade de morfologia ${MORFOLOGIA_LABEL[morfEfetiva]}.`
-    );
+  const morfTxt = MORFOLOGIA_LABEL[morfEfetiva];
+  if (!atpAfetado && !fibularAfetado) {
+    lines.push(`Artérias tibial posterior e fibular com fluxo em toda a extensão e curvas de velocidade de morfologia ${morfTxt}.`);
+  } else if (!atpAfetado) {
+    lines.push(`Artéria tibial posterior com fluxo em toda a extensão e curvas de velocidade de morfologia ${morfTxt}.`);
+  } else if (!fibularAfetado) {
+    lines.push(`Artéria fibular com fluxo em toda a extensão e curvas de velocidade de morfologia ${morfTxt}.`);
   }
   distAchados.forEach((e) => {
     if (e.tipo === "oclusaoSegmentar") lines.push(buildOclusaoSegmentarDistalLinha(TIBIAL_LABEL, e));
