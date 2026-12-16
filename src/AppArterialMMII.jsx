@@ -163,6 +163,7 @@ const DISTAL_ANEURISMA_LABELMAP = {
 };
 
 const PAR_SEM_FLUXO_OPTIONS = [
+  { value: "troncoTibiofibular", label: "Tronco tibiofibular" },
   { value: "ataPediosa", label: "Tibial anterior / pediosa" },
   { value: "atpFibular", label: "Tibial posterior / fibular" },
 ];
@@ -303,7 +304,7 @@ function defaultAchadoDistal() {
     morfologiaProx: "normal",
     trechoOcluido: "distal",
     trechoReentrada: "distal",
-    parSemFluxo: "ataPediosa",
+    parSemFluxo: ["ataPediosa"], // multi: troncoTibiofibular | ataPediosa | atpFibular
     calcSeveridade: "impossibilitando",
     calcMorfologia: "preservada",
     // aneurisma
@@ -431,10 +432,24 @@ function buildOclusaoSegmentarDistalLinha(labelMap, e) {
   return parts.join(" ");
 }
 
+// Aceita o formato antigo (string) e o novo (array); devolve na ordem anatômica
+const SEM_FLUXO_PAR_ORDEM = ["troncoTibiofibular", "ataPediosa", "atpFibular"];
+const SEM_FLUXO_PAR_LINHA = {
+  troncoTibiofibular: "Tronco tibiofibular sem fluxo detectável.",
+  ataPediosa: "Artéria tibial anterior / pediosa sem fluxo detectável.",
+  atpFibular: "Artéria tibial posterior / fibular sem fluxo detectável.",
+};
+const SEM_FLUXO_PAR_CONCL = {
+  troncoTibiofibular: "no tronco tibiofibular",
+  ataPediosa: "na artéria tibial anterior / pediosa",
+  atpFibular: "na artéria tibial posterior / fibular",
+};
+function semFluxoParSel(e) {
+  const raw = Array.isArray(e.parSemFluxo) ? e.parSemFluxo : e.parSemFluxo ? [e.parSemFluxo] : [];
+  return SEM_FLUXO_PAR_ORDEM.filter((v) => raw.includes(v));
+}
 function buildSemFluxoParLinha(e) {
-  return e.parSemFluxo === "ataPediosa"
-    ? "Artéria tibial anterior / pediosa sem fluxo detectável."
-    : "Artéria tibial posterior / fibular sem fluxo detectável.";
+  return semFluxoParSel(e).map((v) => SEM_FLUXO_PAR_LINHA[v]);
 }
 
 function buildAneurismaLinhas(labelMap, e) {
@@ -667,8 +682,10 @@ function buildTerritorioFemoral(side, m, cascade) {
 function distalVesselHasAchado(distAchados, vesselValues) {
   return distAchados.some((e) => {
     if (e.tipo === "semFluxoPar") {
-      if (vesselValues.includes("tibialAnterior") && e.parSemFluxo === "ataPediosa") return true;
-      if ((vesselValues.includes("tibialPosterior") || vesselValues.includes("fibular")) && e.parSemFluxo === "atpFibular") return true;
+      const sel = semFluxoParSel(e);
+      if (vesselValues.includes("troncoTibiofibular") && sel.includes("troncoTibiofibular")) return true;
+      if (vesselValues.includes("tibialAnterior") && sel.includes("ataPediosa")) return true;
+      if ((vesselValues.includes("tibialPosterior") || vesselValues.includes("fibular")) && sel.includes("atpFibular")) return true;
       return false;
     }
     return vesselValues.includes(e.vaso);
@@ -699,7 +716,7 @@ function buildTerritorioDistal(m, cascade) {
   }
   distAchados.forEach((e) => {
     if (e.tipo === "oclusaoSegmentar") lines.push(buildOclusaoSegmentarDistalLinha(TIBIAL_LABEL, e));
-    else if (e.tipo === "semFluxoPar") lines.push(buildSemFluxoParLinha(e));
+    else if (e.tipo === "semFluxoPar") lines.push(...buildSemFluxoParLinha(e));
     else if (e.tipo === "calcificacaoImpossibilitante") lines.push(buildCalcificacaoLinha(TIBIAL_LABEL, e));
     else if (e.tipo === "aneurisma") lines.push(...buildAneurismaLinhas(DISTAL_ANEURISMA_LABELMAP, e));
   });
@@ -740,7 +757,7 @@ function pickWorstFemoral(estenoses, oclusoes, semFluxos) {
 }
 
 function pickWorstDistal(oclusoes, semFluxos) {
-  if (semFluxos.length > 0) return { tipo: "semFluxo" };
+  if (semFluxos.length > 0) return { tipo: "semFluxo", entry: semFluxos[0] };
   if (oclusoes.length > 0) return { tipo: "oclusao", entry: oclusoes[0] };
   return null;
 }
@@ -831,8 +848,9 @@ function buildConclusaoDistalLinhas(m) {
   } else {
     if (worst) {
       if (worst.tipo === "semFluxo") {
-        const vasoTxt = worst.entry.parSemFluxo === "ataPediosa" ? "tibial anterior / pediosa" : "tibial posterior / fibular";
-        lines.push(`Obstrução segmentar na artéria ${vasoTxt}.`);
+        const sel = SEM_FLUXO_PAR_ORDEM.filter((v) => semFluxos.some((e) => semFluxoParSel(e).includes(v)));
+        if (sel.length > 0) lines.push(`Obstrução segmentar ${joinList(sel.map((v) => SEM_FLUXO_PAR_CONCL[v]))}.`);
+        else lines.push("Obstrução segmentar no território poplíteo-podal.");
       } else if (worst.tipo === "oclusao") {
         lines.push(`Obstrução segmentar na artéria ${TIBIAL_LABEL_SEM_ARTERIA[worst.entry.vaso]}.`);
       }
@@ -1472,7 +1490,7 @@ function AchadoDistalCard({ entry, index, onChange, onRemove }) {
       {entry.tipo === "semFluxoPar" && (
         <div style={{ paddingLeft: 4 }}>
           <Row>
-            <PillGroup options={PAR_SEM_FLUXO_OPTIONS} value={entry.parSemFluxo} onChange={setE("parSemFluxo")} />
+            <PillGroup options={PAR_SEM_FLUXO_OPTIONS} value={semFluxoParSel(entry)} onChange={setE("parSemFluxo")} multi />
           </Row>
         </div>
       )}

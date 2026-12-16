@@ -40,6 +40,41 @@ const TABS = [
   { key: "arterial", label: "Arterial de MMII", icon: HeartPulse, Component: AppArterialMMII },
 ];
 
+
+/* Evita tela em branco: se uma aba falhar ao renderizar, mostra o erro
+   (e o resto do app continua funcionando). */
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error("Erro na aba", this.props.name, error, info);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div style={{ margin: 16, padding: 16, borderRadius: 10, border: `1px solid ${COLORS.border}`, background: COLORS.panel, color: COLORS.text, fontSize: 13 }}>
+        <div style={{ fontWeight: 700, color: "#B23A3A", marginBottom: 6 }}>
+          Erro ao exibir "{this.props.name}"
+        </div>
+        <div style={{ marginBottom: 10, color: COLORS.textMuted, wordBreak: "break-word" }}>
+          {String(this.state.error && this.state.error.message ? this.state.error.message : this.state.error)}
+        </div>
+        <button
+          onClick={() => this.setState({ error: null })}
+          style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: COLORS.accent, color: "#FDFCFA", fontWeight: 700, cursor: "pointer" }}
+        >
+          Tentar novamente
+        </button>
+      </div>
+    );
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("mapeamento");
 
@@ -93,7 +128,9 @@ export default function App() {
           (nada é desmontado, então não há perda de dados ao alternar). */}
       {TABS.map((tab) => (
         <div key={tab.key} style={{ display: activeTab === tab.key ? "block" : "none" }}>
-          <tab.Component />
+          <ErrorBoundary name={tab.label}>
+            <tab.Component />
+          </ErrorBoundary>
         </div>
       ))}
     </div>
