@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8A2840"/>
+      <stop offset="1" stop-color="#651A2C"/>
+    </linearGradient>
+    <clipPath id="rr"><rect width="1024" height="1024" rx="230"/></clipPath>
+  </defs>
+  <g clip-path="url(#rr)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <!-- ondas de ultrassom -->
+    <g fill="none" stroke="#FDFCFA" stroke-linecap="round" stroke-width="30">
+      <path d="M430 363 A 100 100 0 0 1 594 363" opacity="0.95"/>
+      <path d="M373 323 A 170 170 0 0 1 651 323" opacity="0.62"/>
+      <path d="M315 282 A 240 240 0 0 1 709 282" opacity="0.32"/>
+    </g>
+    <!-- paredes do vaso -->
+    <path d="M90 490 H934" stroke="#FDFCFA" stroke-width="30" stroke-linecap="round" opacity="0.3"/>
+    <path d="M90 830 H934" stroke="#FDFCFA" stroke-width="30" stroke-linecap="round" opacity="0.3"/>
+    <!-- espectro Doppler -->
+    <path d="M130 745 H260 C297 745 305 560 342 560 C379 560 380 745 426 745 H466 C498 745 503 690 530 690 C557 690 558 745 586 745 H626 C663 745 671 560 708 560 C745 560 746 745 792 745 H894"
+          fill="none" stroke="#FDFCFA" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
