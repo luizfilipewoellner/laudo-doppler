@@ -66,6 +66,7 @@ const TIBIAL_VESSEL_OPTIONS = [
   { value: "fibular", label: "Fibular" },
 ];
 const TIBIAL_LABEL = {
+  troncoTibiofibular: "tronco tibiofibular",
   tibialAnterior: "artéria tibial anterior",
   tibialPosterior: "artéria tibial posterior",
   fibular: "artéria fibular",
@@ -89,6 +90,8 @@ const MORFOLOGIA_OPTIONS = [
   { value: "bifasica", label: "Bifásica" },
   { value: "monofasica", label: "Monofásica" },
 ];
+// Calcificação intensa: morfologia "normal" não se aplica
+const CALC_MORFOLOGIA_OPTIONS = MORFOLOGIA_OPTIONS.filter((o) => o.value !== "normal");
 const MORFOLOGIA_LABEL = {
   normal: "normal",
   preservada: "preservada",
@@ -142,6 +145,7 @@ const DISTAL_ACHADO_TIPOS = [
   { value: "semFluxoPar", label: "Sem fluxo detectável" },
   { value: "calcificacaoImpossibilitante", label: "Calcificação intensa" },
   { value: "aneurisma", label: "Aneurisma" },
+  { value: "pseudoaneurisma", label: "Pseudoaneurisma" },
 ];
 
 const DISTAL_ANEURISMA_VASO_OPTIONS = [
@@ -317,6 +321,17 @@ function defaultAchadoDistal() {
     dilatacaoLL: "",
     lumenResidual: "",
     coloDistal: "",
+    // pseudoaneurisma
+    pseudoMassaAP: "",
+    pseudoMassaLL: "",
+    pseudoTrombos: false,
+    pseudoColoExtensao: "",
+    pseudoColoDiametro: "",
+    pseudoSegundaMassaAtiva: false,
+    pseudoMassa2AP: "",
+    pseudoMassa2LL: "",
+    pseudoPertuitoDiametro: "",
+    pseudoPertuitoExtensao: "",
   };
 }
 
@@ -475,6 +490,26 @@ function summarizeAneurismaConclusao(labelMap, e) {
   const info = labelMap[e.vaso];
   const aspecto = e.aneurismaMorfologia === "sacular" ? "sacular" : "fusiforme";
   return `aneurisma ${aspecto} ${info.prep === "do" ? "do" : "da"} ${info.label}, medindo ${e.dilatacaoAP || "__"} x ${e.dilatacaoLL || "__"} mm`;
+}
+
+const PSEUDO_DISTAL_TXT = {
+  troncoTibiofibular: { de: "do tronco tibiofibular", com: "o tronco tibiofibular" },
+  tibialAnterior: { de: "da artéria tibial anterior", com: "a artéria tibial anterior" },
+  tibialPosterior: { de: "da artéria tibial posterior", com: "a artéria tibial posterior" },
+  fibular: { de: "da artéria fibular", com: "a artéria fibular" },
+};
+function buildPseudoaneurismaDistalLinhas(e) {
+  const v = PSEUDO_DISTAL_TXT[e.vaso] || PSEUDO_DISTAL_TXT.tibialAnterior;
+  const tromboTxt = e.pseudoTrombos ? "com" : "sem";
+  let texto = `Presença de massa junto ao trajeto ${v.de}, medindo ${e.pseudoMassaAP || "__"} x ${e.pseudoMassaLL || "__"} mm, apresentando fluxo no seu interior, ${tromboTxt} imagens de trombos murais e se comunicando com ${v.com} através de colo com extensão de ${e.pseudoColoExtensao || "__"} mm e diâmetro de ${e.pseudoColoDiametro || "__"} mm.`;
+  if (e.pseudoSegundaMassaAtiva) {
+    texto += ` Observa-se ainda, comunicação desta massa com outra massa mais superficial, a qual também apresenta fluxo no seu interior e mede aproximadamente ${e.pseudoMassa2AP || "__"} x ${e.pseudoMassa2LL || "__"} mm. O pertuito de comunicação entre as massas mede ${e.pseudoPertuitoDiametro || "__"} mm de diâmetro e extensão de ${e.pseudoPertuitoExtensao || "__"} mm.`;
+  }
+  return [texto];
+}
+function summarizePseudoaneurismaDistalConclusao(e) {
+  const v = PSEUDO_DISTAL_TXT[e.vaso] || PSEUDO_DISTAL_TXT.tibialAnterior;
+  return `pseudoaneurisma ${v.de}`;
 }
 
 function buildPseudoaneurismaLinhas(e) {
@@ -729,6 +764,7 @@ function buildTerritorioDistal(m, cascade) {
     else if (e.tipo === "semFluxoPar") lines.push(...buildSemFluxoParLinha(e));
     else if (e.tipo === "calcificacaoImpossibilitante") lines.push(buildCalcificacaoLinha(TIBIAL_LABEL, e));
     else if (e.tipo === "aneurisma") lines.push(...buildAneurismaLinhas(DISTAL_ANEURISMA_LABELMAP, e));
+    else if (e.tipo === "pseudoaneurisma") lines.push(...buildPseudoaneurismaDistalLinhas(e));
   });
   return lines;
 }
@@ -796,9 +832,23 @@ function buildConclusaoFemoralLinhas(side, m) {
     aprisionamentoPositivo.length === 0 &&
     pontes.length === 0;
 
+  // Pontes que não cobrem o território fêmoro-poplíteo (fêmoro-femoral cruzada, aorto-bifemoral):
+  // a conclusão deve dizer como está o território fêmoro-poplíteo do membro.
+  const territorioLimpo =
+    !worst &&
+    aneurismas.length === 0 &&
+    pseudoaneurismas.length === 0 &&
+    angioAbnormal.length === 0 &&
+    aprisionamentoPositivo.length === 0;
+  const soPontesExtraTerritorio =
+    pontes.length > 0 && pontes.every((p) => p.tipo === "femorofemoralCruzado" || p.tipo === "aortobifemoral");
+
   if (semAchados) {
     lines.push("Não há dilatações ou estenoses hemodinamicamente significativas no território fêmoro-poplíteo.");
   } else {
+    if (territorioLimpo && soPontesExtraTerritorio) {
+      lines.push("Não há dilatações ou estenoses hemodinamicamente significativas no território fêmoro-poplíteo.");
+    }
     if (worst) {
       if (worst.tipo === "semFluxo") {
         lines.push("Obstrução no território fêmoro-poplíteo, sem reenchimento distal identificado.");
@@ -847,11 +897,12 @@ function buildConclusaoDistalLinhas(m) {
   const oclusoes = achados.filter((e) => e.tipo === "oclusaoSegmentar");
   const semFluxos = achados.filter((e) => e.tipo === "semFluxoPar");
   const aneurismas = achados.filter((e) => e.tipo === "aneurisma");
+  const pseudoaneurismas = achados.filter((e) => e.tipo === "pseudoaneurisma");
 
   const worst = pickWorstDistal(oclusoes, semFluxos);
 
   const lines = [];
-  const semAchados = !worst && aneurismas.length === 0;
+  const semAchados = !worst && aneurismas.length === 0 && pseudoaneurismas.length === 0;
 
   if (semAchados) {
     lines.push("Não há dilatações ou estenoses hemodinamicamente significativas no território poplíteo-podal.");
@@ -867,6 +918,9 @@ function buildConclusaoDistalLinhas(m) {
     }
     aneurismas.forEach((e) => {
       lines.push(`${capitalize(summarizeAneurismaConclusao(DISTAL_ANEURISMA_LABELMAP, e))}.`);
+    });
+    pseudoaneurismas.forEach((e) => {
+      lines.push(`${capitalize(summarizePseudoaneurismaDistalConclusao(e))}.`);
     });
   }
 
@@ -1234,12 +1288,12 @@ function AneurismaFields({ entry, setE }) {
   );
 }
 
-function PseudoaneurismaFields({ entry, setE }) {
+function PseudoaneurismaFields({ entry, setE, vasoKey = "pseudoVaso", vasoOptions = PSEUDO_VASO_OPTIONS }) {
   return (
     <div style={{ paddingLeft: 4 }}>
       <Row>
         <Label>Comunicação com</Label>
-        <PillGroup options={PSEUDO_VASO_OPTIONS} value={entry.pseudoVaso} onChange={setE("pseudoVaso")} />
+        <PillGroup options={vasoOptions} value={entry[vasoKey]} onChange={setE(vasoKey)} />
       </Row>
       <Row>
         <Label>Massa (AP x LL)</Label>
@@ -1439,7 +1493,7 @@ function AchadoFemoralCard({ entry, index, onChange, onRemove }) {
           </Row>
           <Row>
             <Label>Morfologia distalmente</Label>
-            <PillGroup options={MORFOLOGIA_OPTIONS} value={entry.calcMorfologia} onChange={setE("calcMorfologia")} />
+            <PillGroup options={CALC_MORFOLOGIA_OPTIONS} value={entry.calcMorfologia} onChange={setE("calcMorfologia")} />
           </Row>
         </div>
       )}
@@ -1509,7 +1563,7 @@ function AchadoDistalCard({ entry, index, onChange, onRemove }) {
         <div style={{ paddingLeft: 4 }}>
           <Row>
             <Label>Vaso</Label>
-            <PillGroup options={TIBIAL_VESSEL_OPTIONS} value={entry.vaso} onChange={setE("vaso")} />
+            <PillGroup options={DISTAL_ANEURISMA_VASO_OPTIONS} value={entry.vaso} onChange={setE("vaso")} />
           </Row>
           <Row>
             <Label>Grau</Label>
@@ -1524,7 +1578,7 @@ function AchadoDistalCard({ entry, index, onChange, onRemove }) {
           </Row>
           <Row>
             <Label>Morfologia distalmente</Label>
-            <PillGroup options={MORFOLOGIA_OPTIONS} value={entry.calcMorfologia} onChange={setE("calcMorfologia")} />
+            <PillGroup options={CALC_MORFOLOGIA_OPTIONS} value={entry.calcMorfologia} onChange={setE("calcMorfologia")} />
           </Row>
         </div>
       )}
@@ -1537,6 +1591,10 @@ function AchadoDistalCard({ entry, index, onChange, onRemove }) {
           </Row>
           <AneurismaFields entry={entry} setE={setE} />
         </div>
+      )}
+
+      {entry.tipo === "pseudoaneurisma" && (
+        <PseudoaneurismaFields entry={entry} setE={setE} vasoKey="vaso" vasoOptions={DISTAL_ANEURISMA_VASO_OPTIONS} />
       )}
     </div>
   );
